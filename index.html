@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>KK Classroom ศาสตร์พระราชา</title>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;font-family:Mitr,sans-serif}
+html{touch-action:pan-x pan-y}
+body{background:linear-gradient(#fff,#d6ecff) fixed;color:#0b3a66;padding:0 12px calc(90px + env(safe-area-inset-bottom));min-height:100vh}
+main{max-width:560px;margin:auto}
+header{text-align:center;padding:10px 0;line-height:1.3}
+header h1{font-size:1.25rem;color:#075bb5}header p{font-size:.8rem}
+.card{background:#fff;border:2px solid #1976d2;border-radius:18px;padding:14px;margin:12px 0;box-shadow:0 6px 0 #a9cdf2,0 10px 20px #1976d222}
+button,.btn{display:inline-block;background:linear-gradient(#4db4ff,#1670d8);color:#fff;border:0;border-top:2px solid #b9e2ff;border-radius:12px;padding:10px 14px;margin:4px 2px;font-size:.95rem;box-shadow:0 5px 0 #0a4a93;cursor:pointer;text-decoration:none;text-align:center;transition:transform .15s}
+button:active,.btn:active,button.on{background:#3b424c;border-top-color:#7b838f;box-shadow:0 5px 0 #1d2127;transform:translateY(-4px)}
+button:disabled{opacity:.5}
+.wide{display:block;width:100%}
+.chip{font-size:.8rem;border-radius:30px;padding:7px 12px}
+input,select,textarea{width:100%;padding:10px;margin:5px 0;border:2px solid #9cc7f0;border-radius:10px;font-size:16px;color:#0b3a66;background:#fff}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;background:#fff;border-top:2px solid #1976d2;padding:6px 10px calc(10px + env(safe-area-inset-bottom));z-index:5}
+nav button{flex:1}
+.row{display:flex;gap:6px;align-items:center;justify-content:space-between;border-bottom:1px solid #d6e8fb;padding:6px 0;font-size:.85rem}
+.stats,.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.slots{grid-template-columns:repeat(4,1fr);margin-top:150px}
+.slot{border:2px dashed #1976d2;border-radius:12px;padding:14px 0;font-size:1.3rem}
+.slot.win{background:#10b981;color:#fff;transform:scale(1.15);transition:.3s}
+#ball{position:fixed;width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#b7ffe0,#10b981 45%,#046c4e);box-shadow:0 8px 16px #0006;z-index:8}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+#load{position:fixed;inset:0;background:#fffc;display:none;place-content:center;justify-items:center;gap:10px;z-index:20}
+#ring{width:90px;height:90px;border-radius:50%;display:grid;place-content:center}
+#ring b{background:#fff;width:70px;height:70px;border-radius:50%;display:grid;place-content:center}
+#load i{display:inline-block;width:12px;height:12px;margin:3px;border-radius:50%;background:#1976d2;animation:j .6s infinite alternate}
+#load i:nth-child(2){animation-delay:.2s}#load i:nth-child(3){animation-delay:.4s}
+@keyframes j{to{transform:translateY(-10px)}}
+#puz{display:grid;gap:2px;width:100%;aspect-ratio:1;margin:10px 0;touch-action:none}
+#puz div{background-repeat:no-repeat;cursor:grab;border-radius:3px}
+#puz div.sel{outline:4px solid #10b981;z-index:1}
+#puz.done{gap:0}
+</style>
+</head>
+<body>
+<main>
+<header><h1 id="title">KK Classroom ศาสตร์พระราชา</h1><p id="desc"></p></header>
+<div id="app"></div>
+</main>
+<nav><button id="nS" class="on">หน้าเรียน</button><button id="nA">ผู้ดูแลระบบ</button></nav>
+<canvas id="fx"></canvas>
+<div id="load"><div id="ring"><b></b></div><div><i></i><i></i><i></i></div></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,collection,query,where,onSnapshot,runTransaction,serverTimestamp,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getAuth,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+// ===== วางค่า Firebase ของคุณที่นี่ =====
+const firebaseConfig={apiKey:"YOUR_API_KEY",authDomain:"YOUR_ID.firebaseapp.com",projectId:"YOUR_ID",appId:"YOUR_APP_ID"};
+const ADMIN_EMAIL="admin@kkclassroom.app";
+
+const fb=initializeApp(firebaseConfig),db=getFirestore(fb),auth=getAuth(fb);
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Bangkok'});
+const clock=t=>t?t.toDate().toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok'}):'';
+const groups=[1,2,3,4,5,6,7,8];
+let cfg={title:'KK Classroom ศาสตร์พระราชา',desc:'',banner:'',answer:'เก่งมาก ต่อภาพสำเร็จ!',links:[]};
+let me=null,view='s',tab=1,unsubs=[],students=[],att={},editId='',editLink=-1;
+
+async function busy(fn){
+  let p=0;const show=()=>{$('#ring').style.background=`conic-gradient(#1976d2 ${p}%,#d6ecff 0)`;$('#ring b').textContent=p+'%'};
+  $('#load').style.display='grid';show();
+  const t=setInterval(()=>{p+=Math.ceil((95-p)/8);show()},100);
+  try{return await fn()}
+  catch(e){console.error(e);alert(e.code==='permission-denied'?'ไม่มีสิทธิ์ทำรายการนี้':'ทำรายการไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่')}
+  finally{clearInterval(t);$('#load').style.display='none'}
+}
+
+onSnapshot(doc(db,'config','site'),s=>{
+  Object.assign(cfg,s.data());
+  $('#title').textContent=cfg.title;$('#desc').textContent=cfg.desc;
+  if(view==='s'&&me&&$('#links'))links();
+},e=>console.error(e));
+
+/* ---------- ผู้เรียน ---------- */
+function home(){
+  if(me)return profile();
+  app.innerHTML=`${banner()}<div class="card"><h3>เช็กชื่อเข้าเรียน</h3><input id="sid" inputmode="numeric" placeholder="รหัสนักศึกษา" value=""><button class="wide" id="go">เข้าสู่ระบบและเช็กชื่อ</button></div>`;
+  $('#go').onclick=()=>login($('#sid').value.trim());
+  $('#sid').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
+}
+const banner=()=>cfg.banner?`<div class="card">${esc(cfg.banner)}</div>`:'';
+
+function login(id){
+  if(!/^[\w-]{3,20}$/.test(id))return alert('กรอกรหัสนักศึกษาให้ถูกต้อง');
+  busy(async()=>{
+    const s=await getDoc(doc(db,'students',id));
+    if(!s.exists())return alert('ไม่พบรหัสนี้ กรุณาติดต่อผู้สอน');
+    const date=today(),ref=doc(db,'attendance',date+'_'+id);
+    const again=await runTransaction(db,async tx=>{
+      if((await tx.get(ref)).exists())return true;
+      tx.set(ref,{sid:id,date,time:serverTimestamp()});return false;
+    });
+    me={id,...s.data(),again,ref,att:(await getDoc(ref)).data()};
+    profile();
+  });
+}
+function profile(){
+  app.innerHTML=`${banner()}<div class="card"><h3>${esc(me.name)}</h3><p>รหัส ${esc(me.id)}</p><p>${me.again?'เช็กชื่อแล้ว เข้าเรียนครั้งแรกเวลา':'เช็กชื่อสำเร็จ เวลา'} ${clock(me.att.time)}</p><button class="chip" id="out">สลับผู้ใช้</button></div>
+  <div class="card" style="text-align:center"><h3>กลุ่มของฉัน</h3><div class="slots"${me.att.revealed?' style="margin-top:8px"':''}>${groups.map(g=>`<div class="slot${me.att.revealed&&g==me.group?' win':''}">${g}</div>`).join('')}</div>${me.att.revealed?'':'<button class="wide" id="rev">เปิดดูกลุ่ม</button>'}</div>
+  <div class="card" id="links"></div><button class="wide" id="next">ไปต่อ: เกมจิ๊กซอว์</button>`;
+  links();
+  $('#out').onclick=()=>{me=null;home()};
+  $('#next').onclick=puzzle;
+  if($('#rev'))$('#rev').onclick=reveal;
+}
+function links(){
+  const a=l=>`<a class="btn ${l.trusted?'chip':'wide'}" target="_blank" rel="noopener" href="${esc(l.url)}">${esc(l.label)}</a>`;
+  const t=cfg.links.filter(l=>l.trusted);
+  $('#links').innerHTML='<h3>กิจกรรม</h3>'+(cfg.links.filter(l=>!l.trusted).map(a).join('')||'<p>ยังไม่มีกิจกรรม</p>')+(t.length?'<h4>แหล่งข้อมูลที่เชื่อถือได้</h4>'+t.map(a).join(''):'');
+}
+async function reveal(){
+  if(!me.group)return alert('ยังไม่ได้กำหนดกลุ่ม กรุณารอผู้สอน');
+  const btn=$('#rev');btn.disabled=true;
+  actx||=new AudioContext();
+  const ball=document.body.appendChild(Object.assign(document.createElement('div'),{id:'ball'}));
+  const slot=$$('.slot')[me.group-1];slot.scrollIntoView({block:'center'});
+  const r=slot.getBoundingClientRect(),end={left:r.x+r.width/2-22+'px',top:r.y+r.height/2-22+'px'};
+  const path=Array.from({length:8},(_,i)=>({left:(i%2?5:80)+Math.random()*8+'vw',top:10+Math.random()*60+'vh'}));
+  await ball.animate([...path,{left:'45vw',top:'5vh'},end],{duration:3500,easing:'ease-in-out',fill:'forwards'}).finished;
+  ball.remove();slot.classList.add('win');
+  burst(r.x+r.width/2,r.y+r.height/2);cheer();btn.remove();
+  me.att.revealed=true;
+  updateDoc(me.ref,{revealed:true}).catch(console.error);
+}
+
+/* ---------- เสียงและพลุ ---------- */
+let actx,parts=[],raf;
+function cheer(){
+  actx||=new AudioContext();actx.resume();
+  [523,659,784,1047].forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+i*.13;o.frequency.value=f;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.4);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+.4)});
+}
+function burst(x,y){
+  for(let i=0;i<90;i++){const a=Math.random()*6.28,v=2+Math.random()*6;parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:70,c:`hsl(${Math.random()*360} 90% 55%)`})}
+  if(!raf)draw();
+}
+function draw(){
+  const c=$('#fx'),g=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;
+  parts=parts.filter(p=>p.life-->0);
+  for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vy+=.12;g.fillStyle=p.c;g.fillRect(p.x,p.y,5,5)}
+  raf=parts.length?requestAnimationFrame(draw):0;
+}
+
+/* ---------- จิ๊กซอว์ ---------- */
+function puzzle(){
+  busy(async()=>{
+    let d=me.group&&(await getDoc(doc(db,'puzzles',String(me.group)))).data();
+    d||=(await getDoc(doc(db,'puzzles','0'))).data();
+    if(!d)return alert('ผู้สอนยังไม่ได้ตั้งภาพจิ๊กซอว์');
+    await new Promise((ok,no)=>{const i=new Image;i.onload=ok;i.onerror=no;i.src=d.url});
+    app.innerHTML=`<div class="card"><button class="chip" id="back">กลับ</button> ${[3,4,5].map(n=>`<button class="chip" data-n="${n}">${n}x${n}</button>`).join('')}<div id="puz"></div><h3 id="msg" style="text-align:center"></h3></div>`;
+    $('#back').onclick=profile;
+    $$('[data-n]').forEach(b=>b.onclick=()=>board(d.url,+b.dataset.n));
+    board(d.url,3);
+  });
+}
+function board(url,n){
+  const box=$('#puz');let order=[...Array(n*n).keys()],from=null,done=false;
+  do order.sort(()=>Math.random()-.5);while(order.every((v,i)=>v===i));
+  $$('[data-n]').forEach(b=>b.classList.toggle('on',+b.dataset.n===n));
+  box.className='';box.style.gridTemplate=`repeat(${n},1fr)/repeat(${n},1fr)`;$('#msg').textContent='';
+  const paint=()=>box.innerHTML=order.map((v,i)=>`<div data-i="${i}" class="${i===from?'sel':''}" style="background-image:url('${esc(url)}');background-size:${n*100}% ${n*100}%;background-position:${v%n*100/(n-1)}% ${Math.floor(v/n)*100/(n-1)}%"></div>`).join('');
+  const swap=(a,b)=>{[order[a],order[b]]=[order[b],order[a]];from=null;paint();
+    if(order.every((v,i)=>v===i)){done=true;box.className='done';$('#msg').textContent=cfg.answer;cheer();[0,400,800].forEach(t=>setTimeout(()=>burst(innerWidth*(.2+Math.random()*.6),innerHeight*.35),t))}};
+  box.onpointerdown=e=>{const i=e.target.dataset.i;if(done||i==null)return;e.preventDefault();
+    if(from!=null&&from!==+i)return swap(from,+i);from=+i;e.target.classList.add('sel')};
+  box.onpointerup=e=>{const i=document.elementFromPoint(e.clientX,e.clientY)?.dataset.i;if(!done&&from!=null&&i!=null&&+i!==from)swap(from,+i)};
+  paint();
+}
+
+/* ---------- ผู้ดูแล ---------- */
+function admin(){
+  if(!auth.currentUser){
+    app.innerHTML=`<div class="card"><h3>ผู้ดูแลระบบ</h3><input id="pin" type="password" inputmode="numeric" placeholder="PIN อย่างน้อย 6 หลัก"><button class="wide" id="in">เข้าสู่ระบบ</button></div>`;
+    $('#in').onclick=()=>busy(async()=>{try{await signInWithEmailAndPassword(auth,ADMIN_EMAIL,$('#pin').value)}catch{return alert('PIN ไม่ถูกต้อง หรือเชื่อมต่อไม่ได้')}watch();admin()});
+    return;
+  }
+  app.innerHTML=`<div>${['ผลเรียลไทม์','นักศึกษา/กลุ่ม','ปุ่ม/ตั้งค่า'].map((t,i)=>`<button class="chip${tab===i+1?' on':''}" data-t="${i+1}">${t}</button>`).join('')}<button class="chip" id="lo">ออก</button></div><div id="tab"></div>`;
+  $$('[data-t]').forEach(b=>b.onclick=()=>{tab=+b.dataset.t;editId='';editLink=-1;admin()});
+  $('#lo').onclick=async()=>{stop();await signOut(auth);admin()};
+  [live,manage,settings][tab-1]();
+}
+const stop=()=>{unsubs.forEach(u=>u());unsubs=[]};
+function watch(){
+  stop();
+  const upd=()=>{if(view==='a'&&$('#list'))list()};
+  const err=e=>alert('โหลดข้อมูลไม่ได้: '+e.code);
+  unsubs=[onSnapshot(collection(db,'students'),s=>{students=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.id.localeCompare(b.id));upd()},err),
+  onSnapshot(query(collection(db,'attendance'),where('date','==',today())),s=>{att={};s.forEach(d=>att[d.data().sid]=d.data({serverTimestamps:'estimate'}));upd()},err)];
+}
+function live(){
+  $('#tab').innerHTML=`<div class="card"><div class="stats" id="stat"></div><select id="f"><option value="">ทั้งหมด</option><option value="y">เข้าเรียนแล้ว</option><option value="n">ยังไม่เข้าเรียน</option></select><select id="fg"><option value="">ทุกกลุ่ม</option>${groups.map(g=>`<option value="${g}">กลุ่ม ${g}</option>`)}</select><input id="q" placeholder="ค้นหารหัสหรือชื่อ"><button class="chip" id="csv">ส่งออก CSV (เปิดใน Google Sheets)</button><div id="list"></div></div>`;
+  $('#f').onchange=$('#fg').onchange=$('#q').oninput=list;
+  $('#csv').onclick=()=>{
+    const cell=v=>`"${String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')}"`;
+    const rows=[['รหัส','ชื่อ','กลุ่ม','เวลาเข้าเรียน','เปิดดูกลุ่ม'],...students.map(s=>[s.id,s.name,s.group,clock(att[s.id]?.time),att[s.id]?.revealed?'แล้ว':''])];
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'}));a.download=`attendance-${today()}.csv`;a.click();
+  };
+  list();
+}
+function list(){
+  if(tab===1){
+    const n=students.filter(s=>att[s.id]).length,f=$('#f').value,g=$('#fg').value,q=$('#q').value.trim();
+    $('#stat').innerHTML=`<div>ทั้งหมด<h2>${students.length}</h2></div><div>เข้าแล้ว<h2>${n}</h2></div><div>ยังไม่เข้า<h2>${students.length-n}</h2></div>`;
+    $('#list').innerHTML=students.filter(s=>(!f||(f==='y')===!!att[s.id])&&(!g||s.group==g)&&(s.id+s.name).includes(q)).map(s=>`<div class="row"><span>${esc(s.id)} ${esc(s.name)} (ก.${s.group||'-'})</span><span>${att[s.id]?clock(att[s.id].time)+(att[s.id].revealed?' 👁':''):'ยังไม่เข้า'}</span></div>`).join('');
+  }else if(tab===2){
+    $('#list').innerHTML=students.map(s=>`<div class="row"><span>${esc(s.id)} ${esc(s.name)} (ก.${s.group||'-'})</span><span><button class="chip" data-e="${esc(s.id)}">แก้</button><button class="chip" data-d="${esc(s.id)}">ลบ</button></span></div>`).join('');
+    $$('[data-e]').forEach(b=>b.onclick=()=>{const s=students.find(x=>x.id===b.dataset.e);editId=s.id;$('#i').value=s.id;$('#i').disabled=true;$('#n').value=s.name;$('#g').value=s.group||0;scrollTo(0,0)});
+    $$('[data-d]').forEach(b=>b.onclick=()=>confirm('ลบรหัส '+b.dataset.d+' ?')&&busy(()=>deleteDoc(doc(db,'students',b.dataset.d))));
+  }
+}
+function manage(){
+  $('#tab').innerHTML=`<div class="card"><input id="i" placeholder="รหัสนักศึกษา"><input id="n" placeholder="ชื่อ-สกุล"><select id="g"><option value="0">ยังไม่มีกลุ่ม</option>${groups.map(g=>`<option value="${g}">กลุ่ม ${g}</option>`)}</select><button id="save">บันทึก</button><button id="clr">ล้างฟอร์ม</button></div>
+  <div class="card"><h4>นำเข้าหลายคน (รหัส,ชื่อ,กลุ่ม บรรทัดละคน)</h4><textarea id="bulk" rows="4"></textarea><button id="imp">นำเข้า</button></div><div class="card" id="list"></div>`;
+  $('#clr').onclick=()=>{editId='';manage()};
+  const put=rows=>busy(async()=>{
+    if(rows.length>450)return alert('นำเข้าได้ครั้งละไม่เกิน 450 คน');
+    if(rows.some(([i,n,g])=>!/^[\w-]{3,20}$/.test(i)||!n||!(g>=0&&g<=8)))return alert('ตรวจรหัส (3-20 ตัว) ชื่อ และกลุ่ม (1-8)');
+    const b=writeBatch(db);rows.forEach(([i,n,g])=>b.set(doc(db,'students',i),{name:n,group:g}));await b.commit();editId='';manage();
+  });
+  $('#save').onclick=()=>{const i=$('#i').value.trim();if(!editId&&students.some(s=>s.id===i))return alert('มีรหัสนี้แล้ว กดแก้ที่รายชื่อ');put([[i,$('#n').value.trim(),+$('#g').value]])};
+  $('#imp').onclick=()=>put($('#bulk').value.split('\n').filter(l=>l.trim()).map(l=>{const [i,n,g]=l.split(/[,\t]/).map(x=>x.trim());return[i,n,+g||0]}));
+  list();
+}
+const saveCfg=p=>busy(async()=>{await setDoc(doc(db,'config','site'),p,{merge:true});Object.assign(cfg,p);editLink=-1;settings()});
+function settings(){
+  if(view!=='a'||tab!==3)return;
+  const inp=(id,ph,v)=>`<input id="${id}" placeholder="${ph}" value="${esc(v)}">`;
+  const l=cfg.links[editLink]||{};
+  $('#tab').innerHTML=`<div class="card"><h4>ข้อความหน้าเว็บ</h4>${inp('t','ชื่อเว็บ',cfg.title)}${inp('ds','คำอธิบาย',cfg.desc)}${inp('bn','แบนเนอร์',cfg.banner)}${inp('an','ข้อความเฉลยจิ๊กซอว์',cfg.answer)}<button id="st">บันทึกข้อความ</button></div>
+  <div class="card"><h4>ภาพจิ๊กซอว์</h4><select id="pg"><option value="0">ภาพสำรองกลาง</option>${groups.map(g=>`<option value="${g}">กลุ่ม ${g}</option>`)}</select><input id="file" type="file" accept="image/*">${inp('pu','หรือวางลิงก์รูป / Google Drive (แชร์แบบทุกคน)','')}<button id="sp">บันทึกภาพ</button><img id="pv" style="width:120px;display:block" alt=""></div>
+  <div class="card"><h4>ปุ่มกิจกรรมและแหล่งข้อมูล</h4>${inp('ll','ชื่อปุ่ม',l.label||'')}${inp('lu','https://...',l.url||'')}<select id="lt"><option value="">กิจกรรม</option><option value="1"${l.trusted?' selected':''}>แหล่งข้อมูลที่เชื่อถือได้</option></select><button id="sl">${editLink<0?'เพิ่ม':'บันทึกการแก้ไข'}</button>
+  ${cfg.links.map((x,i)=>`<div class="row"><span>${esc(x.label)}${x.trusted?' (แหล่งข้อมูล)':''}</span><span>${['↑','↓','แก้','ลบ'].map((c,k)=>`<button class="chip" data-i="${i}" data-k="${k}">${c}</button>`).join('')}</span></div>`).join('')}</div>`;
+  $('#st').onclick=()=>saveCfg({title:$('#t').value,desc:$('#ds').value,banner:$('#bn').value,answer:$('#an').value});
+  const pv=()=>getDoc(doc(db,'puzzles',$('#pg').value)).then(s=>$('#pv').src=s.data()?.url||'data:,');
+  $('#pg').onchange=pv;pv();
+  $('#sp').onclick=()=>busy(async()=>{
+    const f=$('#file').files[0];let url=$('#pu').value.trim();
+    if(f){const img=await createImageBitmap(f),s=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=900;
+      c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,900,900);url=c.toDataURL('image/jpeg',.8)}
+    else{const id=url.match(/drive\.google\.com\/.*?(?:\/d\/|id=)([\w-]+)/)?.[1];if(id)url=`https://drive.google.com/thumbnail?id=${id}&sz=w1000`;if(!url.startsWith('https://'))return alert('เลือกไฟล์ หรือวางลิงก์ https')}
+    await setDoc(doc(db,'puzzles',$('#pg').value),{url});$('#pv').src=url;alert('บันทึกภาพแล้ว');
+  });
+  $('#sl').onclick=()=>{const x={label:$('#ll').value.trim(),url:$('#lu').value.trim(),trusted:!!$('#lt').value};
+    if(!x.label||!/^https?:\/\//.test(x.url))return alert('กรอกชื่อและลิงก์ที่ขึ้นต้นด้วย http');
+    const a=[...cfg.links];editLink<0?a.push(x):a[editLink]=x;saveCfg({links:a})};
+  $$('[data-k]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i,k=+b.dataset.k,a=[...cfg.links];
+    if(k===2){editLink=i;return settings()}
+    if(k===3){if(!confirm('ลบปุ่มนี้?'))return;a.splice(i,1)}
+    else{const j=i+(k?1:-1);if(!a[j])return;[a[i],a[j]]=[a[j],a[i]]}
+    saveCfg({links:a})});
+}
+
+const go=v=>{view=v;$('#nS').classList.toggle('on',v==='s');$('#nA').classList.toggle('on',v==='a');v==='s'?home():admin()};
+$('#nS').onclick=()=>go('s');$('#nA').onclick=()=>go('a');
+document.addEventListener('gesturestart',e=>e.preventDefault());
+auth.authStateReady().then(()=>{if(auth.currentUser){watch();if(view==='a')admin()}});
+home();
+</script>
+</body>
+</html>
