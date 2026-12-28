@@ -55,7 +55,15 @@ import {getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,collection,qu
 import {getAuth,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 // ===== วางค่า Firebase ของคุณที่นี่ =====
-const firebaseConfig={apiKey:"YOUR_API_KEY",authDomain:"YOUR_ID.firebaseapp.com",projectId:"YOUR_ID",appId:"YOUR_APP_ID"};
+const firebaseConfig = {
+  apiKey: "AIzaSyDJg-PfPSzYr5JZ5yjl5MVMlBaOjufyIqc",
+  authDomain: "kk-classroom-9d33f.firebaseapp.com",
+  projectId: "kk-classroom-9d33f",
+  storageBucket: "kk-classroom-9d33f.firebasestorage.app",
+  messagingSenderId: "433090733127",
+  appId: "1:433090733127:web:c00fbeb03d22acf2bd7d62",
+  measurementId: "G-RT3KLR7PTC"
+};
 const ADMIN_EMAIL="admin@kkclassroom.app";
 
 const fb=initializeApp(firebaseConfig),db=getFirestore(fb),auth=getAuth(fb);
